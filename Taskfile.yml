@@ -78,3 +78,12 @@ tasks:
             - docker compose down -v
             - rm -rf dev/plugin
             - echo "Cleaned up containers, volumes, and staged plugin"
+
+    clean-trailers:
+        desc: Delete all downloaded trailers under a movie library (usage- task clean-trailers LIBRARY=/path/to/movies)
+        requires:
+            vars: [LIBRARY]
+        prompt: This will delete every "trailers" folder under {{.LIBRARY}}. Continue?
+        cmds:
+            - find "{{.LIBRARY}}" -type d -name trailers -exec rm -rf {} +
+            - echo "Deleted all trailers under {{.LIBRARY}}"
