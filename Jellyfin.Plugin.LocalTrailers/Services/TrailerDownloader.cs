@@ -163,7 +163,17 @@ public sealed class TrailerDownloader
             ? Path.Combine(item.Path, "trailers")
             : Path.Combine(mediaDir, "trailers");
 
-        var outputPath = Path.Combine(trailerDir, $"{videoId}-trailer.mp4");
+        var fileBaseName = videoId;
+        if (cfg.UseYoutubeTitleForFilename)
+        {
+            var title = await FetchVideoTitleAsync(videoId, ytDlpPath, cfg, ct).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(title))
+            {
+                fileBaseName = SanitizeFileName(title);
+            }
+        }
+
+        var outputPath = Path.Combine(trailerDir, $"{fileBaseName}-trailer.mp4");
 
         if (!cfg.OverwriteExisting && File.Exists(outputPath))
         {
@@ -278,6 +288,73 @@ public sealed class TrailerDownloader
             _logger.LogError(ex, "[LocalTrailers] Download failed for {VideoId}", videoId);
             return false;
         }
+    }
+
+    private async Task<string?> FetchVideoTitleAsync(
+        string videoId,
+        string ytDlpPath,
+        PluginConfiguration cfg,
+        CancellationToken ct)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = ytDlpPath,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+
+            psi.ArgumentList.Add("--print");
+            psi.ArgumentList.Add("%(title)s");
+            psi.ArgumentList.Add("--skip-download");
+            psi.ArgumentList.Add("--no-warnings");
+            psi.ArgumentList.Add("--no-playlist");
+
+            if (!string.IsNullOrWhiteSpace(cfg.Proxy))
+            {
+                psi.ArgumentList.Add("--proxy");
+                psi.ArgumentList.Add(cfg.Proxy);
+            }
+
+            psi.ArgumentList.Add($"https://www.youtube.com/watch?v={videoId}");
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(cfg.ResolveTimeoutSeconds, 10, 600)));
+
+            var (exit, stdout, stderr) = await RunProcessAsync(psi, timeoutCts.Token).ConfigureAwait(false);
+
+            if (exit != 0)
+            {
+                _logger.LogWarning("[LocalTrailers] Failed to fetch title for {VideoId}: {Err}",
+                    videoId, stderr.Trim());
+                return null;
+            }
+
+            return stdout.Trim();
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[LocalTrailers] Failed to fetch title for {VideoId}", videoId);
+            return null;
+        }
+    }
+
+    private static string SanitizeFileName(string name)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var sb = new StringBuilder(name.Length);
+        foreach (var c in name)
+        {
+            sb.Append(invalid.Contains(c) ? '_' : c);
+        }
+
+        return sb.ToString().Trim();
     }
 
     private string? ResolveFfmpegPath(PluginConfiguration cfg)

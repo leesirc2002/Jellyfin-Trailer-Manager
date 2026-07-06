@@ -32,6 +32,8 @@ public class PluginConfiguration : BasePluginConfiguration
     public int MaxConcurrentDownloads { get; set; } = 2;
 
     public bool OverwriteExisting { get; set; }
+
+    public bool UseYoutubeTitleForFilename { get; set; }
 }
 
 public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages

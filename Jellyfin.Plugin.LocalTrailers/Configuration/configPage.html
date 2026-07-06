@@ -147,6 +147,18 @@
                                     re-downloaded.
                                 </div>
                             </div>
+
+                            <div class="checkboxContainer checkboxContainer-withDescription">
+                                <label>
+                                    <input type="checkbox" is="emby-checkbox" id="chkUseYoutubeTitle" />
+                                    <span>Use YouTube title for file name</span>
+                                </label>
+                                <div class="fieldDescription">
+                                    Name trailer files after the YouTube video title (e.g.
+                                    <code>My Movie Trailer-trailer.mp4</code>) instead of the video
+                                    ID. Falls back to the video ID if the title can't be fetched.
+                                </div>
+                            </div>
                         </div>
 
                         <!-- Actions -->
@@ -194,6 +206,8 @@
                         document.getElementById('numTimeout').value = cfg.ResolveTimeoutSeconds;
                         document.getElementById('numConcurrent').value = cfg.MaxConcurrentDownloads;
                         document.getElementById('chkOverwrite').checked = cfg.OverwriteExisting;
+                        document.getElementById('chkUseYoutubeTitle').checked =
+                            cfg.UseYoutubeTitleForFilename;
                         Dashboard.hideLoadingMsg();
                     });
                 }
@@ -215,6 +229,9 @@
                         cfg.MaxConcurrentDownloads =
                             parseInt(document.getElementById('numConcurrent').value, 10) || 2;
                         cfg.OverwriteExisting = document.getElementById('chkOverwrite').checked;
+                        cfg.UseYoutubeTitleForFilename = document.getElementById(
+                            'chkUseYoutubeTitle'
+                        ).checked;
 
                         ApiClient.updatePluginConfiguration(pluginId, cfg).then(function () {
                             Dashboard.processPluginConfigurationUpdateResult();
