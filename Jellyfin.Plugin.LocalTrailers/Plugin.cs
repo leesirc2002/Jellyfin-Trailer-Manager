@@ -34,6 +34,8 @@ public class PluginConfiguration : BasePluginConfiguration
     public bool OverwriteExisting { get; set; }
 
     public bool UseYoutubeTitleForFilename { get; set; }
+
+    public bool DownloadAllTrailers { get; set; }
 }
 
 public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages

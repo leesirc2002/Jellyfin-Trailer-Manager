@@ -64,7 +64,16 @@ public sealed class TrailerDownloader
             return;
         }
 
-        _logger.LogInformation("[LocalTrailers] Found {Count} item(s) with YouTube trailer URLs to process", items.Count);
+        var units = items
+            .SelectMany(entry =>
+            {
+                var videoIds = cfg.DownloadAllTrailers ? entry.VideoIds : entry.VideoIds.Take(1);
+                var disambiguate = cfg.DownloadAllTrailers && entry.VideoIds.Count > 1;
+                return videoIds.Select(videoId => (entry.Item, VideoId: videoId, Disambiguate: disambiguate));
+            })
+            .ToList();
+
+        _logger.LogInformation("[LocalTrailers] Found {Count} trailer(s) across {Items} item(s) to process", units.Count, items.Count);
 
         var semaphore = new SemaphoreSlim(Math.Clamp(cfg.MaxConcurrentDownloads, 1, 8));
         var completed = 0;
@@ -72,12 +81,12 @@ public sealed class TrailerDownloader
         var skipped = 0;
         var failed = 0;
 
-        var tasks = items.Select(item => Task.Run(async () =>
+        var tasks = units.Select(unit => Task.Run(async () =>
         {
             await semaphore.WaitAsync(ct).ConfigureAwait(false);
             try
             {
-                var result = await ProcessItemAsync(item.Item, item.VideoId, ytDlpPath, ffmpegPath, cfg, ct).ConfigureAwait(false);
+                var result = await ProcessItemAsync(unit.Item, unit.VideoId, unit.Disambiguate, ytDlpPath, ffmpegPath, cfg, ct).ConfigureAwait(false);
                 switch (result)
                 {
                     case DownloadResult.Downloaded: Interlocked.Increment(ref downloaded); break;
@@ -91,14 +100,14 @@ public sealed class TrailerDownloader
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "[LocalTrailers] Failed processing {Name}", item.Item.Name);
+                _logger.LogError(ex, "[LocalTrailers] Failed processing {Name}", unit.Item.Name);
                 Interlocked.Increment(ref failed);
             }
             finally
             {
                 semaphore.Release();
                 var done = Interlocked.Increment(ref completed);
-                progress.Report((double)done / items.Count * 100);
+                progress.Report((double)done / units.Count * 100);
             }
         }, ct)).ToArray();
 
@@ -109,9 +118,9 @@ public sealed class TrailerDownloader
             downloaded, skipped, failed);
     }
 
-    private List<(BaseItem Item, string VideoId)> GetItemsWithTrailers()
+    private List<(BaseItem Item, List<string> VideoIds)> GetItemsWithTrailers()
     {
-        var results = new List<(BaseItem, string)>();
+        var results = new List<(BaseItem, List<string>)>();
 
         var query = new InternalItemsQuery
         {
@@ -133,14 +142,19 @@ public sealed class TrailerDownloader
                 continue;
             }
 
+            var videoIds = new List<string>();
             foreach (var trailer in item.RemoteTrailers)
             {
                 var match = VideoIdPattern.Match(trailer.Url ?? string.Empty);
-                if (match.Success)
+                if (match.Success && !videoIds.Contains(match.Groups[1].Value))
                 {
-                    results.Add((item, match.Groups[1].Value));
-                    break;
+                    videoIds.Add(match.Groups[1].Value);
                 }
+            }
+
+            if (videoIds.Count > 0)
+            {
+                results.Add((item, videoIds));
             }
         }
 
@@ -152,6 +166,7 @@ public sealed class TrailerDownloader
     private async Task<DownloadResult> ProcessItemAsync(
         BaseItem item,
         string videoId,
+        bool disambiguate,
         string ytDlpPath,
         string? ffmpegPath,
         PluginConfiguration cfg,
@@ -170,10 +185,14 @@ public sealed class TrailerDownloader
             if (!string.IsNullOrWhiteSpace(title))
             {
                 fileBaseName = SanitizeFileName(title);
+                if (disambiguate)
+                {
+                    fileBaseName = $"{fileBaseName} [{videoId}]";
+                }
             }
         }
 
-        var outputPath = Path.Combine(trailerDir, $"{fileBaseName}-trailer.mp4");
+        var outputPath = Path.Combine(trailerDir, $"{fileBaseName}.mp4");
 
         if (!cfg.OverwriteExisting && File.Exists(outputPath))
         {
