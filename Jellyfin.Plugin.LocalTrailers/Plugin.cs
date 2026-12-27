@@ -1,4 +1,4 @@
-using Jellyfin.Plugin.LocalTrailers.Services;
+﻿using Jellyfin.Plugin.LocalTrailers.Services;
 using Jellyfin.Plugin.LocalTrailers.Tasks;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
@@ -71,7 +71,9 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     {
         services.AddSingleton<YtDlpManager>();
         services.AddSingleton<TrailerDownloader>();
+        services.AddSingleton<TrailerInventory>();
         services.AddSingleton<DownloadTrailersTask>();
         services.AddHostedService<YtDlpBootstrapService>();
     }
 }
+

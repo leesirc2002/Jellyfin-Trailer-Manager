@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -28,18 +28,13 @@ public sealed class DownloadTrailersTask : IScheduledTask
 
     public string Category => "Local Trailers";
 
-    public IEnumerable<TaskTriggerInfo> GetDefaultTriggers() =>
-    [
-        new TaskTriggerInfo
-        {
-            Type = TaskTriggerInfoType.DailyTrigger,
-            TimeOfDayTicks = TimeSpan.FromHours(3).Ticks,
-        }
-    ];
+    public IEnumerable<TaskTriggerInfo> GetDefaultTriggers() => [];
 
     public async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
     {
         _logger.LogInformation("[LocalTrailers] Starting trailer download task");
-        await _downloader.DownloadAllAsync(progress, cancellationToken).ConfigureAwait(false);
+        _logger.LogInformation("[LocalTrailers] Read-only development build: downloads disabled");
+        progress.Report(100);
     }
 }
+

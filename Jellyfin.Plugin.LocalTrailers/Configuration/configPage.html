@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
     <head>
         <title>Local Trailers</title>
@@ -42,7 +42,7 @@
                                 </label>
                                 <div class="fieldDescription">
                                     Download and maintain the yt-dlp binary automatically. Detected
-                                    version: <strong id="ytdlpVersion">…</strong>
+                                    version: <strong id="ytdlpVersion">â€¦</strong>
                                 </div>
                             </div>
 
@@ -172,6 +172,12 @@
                             </div>
                         </div>
 
+                        <div class="verticalSection">
+                            <h2 class="sectionTitle">Movie trailer inventory (read-only)</h2>
+                            <button is="emby-button" type="button" id="btnScanTrailers" class="raised button-submit">Scan Movies</button>
+                            <p id="trailerScanSummary" aria-live="polite">No scan performed.</p>
+                            <ul id="trailerMissingList"></ul>
+                        </div>
                         <!-- Actions -->
                         <div class="verticalSection">
                             <h2 class="sectionTitle">Actions</h2>
@@ -267,10 +273,32 @@
                         return false;
                     });
 
+                document.getElementById('btnScanTrailers').addEventListener('click', function () {
+                    var btn = this;
+                    var summary = document.getElementById('trailerScanSummary');
+                    var list = document.getElementById('trailerMissingList');
+                    btn.disabled = true;
+                    summary.textContent = 'Scanning movie library...';
+                    list.replaceChildren();
+                    ApiClient.ajax({type: 'GET', url: ApiClient.getUrl('LocalTrailers/admin/inventory')})
+                        .then(function (result) {
+                            return typeof result.json === 'function' ? result.json() : result;
+                        })
+                        .then(function (data) {
+                            summary.textContent = data.Total + ' movies; ' + data.Existing + ' with trailers; ' + data.Missing + ' missing.';
+                            data.Items.forEach(function (item) {
+                                var li = document.createElement('li');
+                                li.textContent = item.Name + (item.HasYoutubeUrl ? ' (YouTube URL available)' : ' (needs candidate review)');
+                                list.appendChild(li);
+                            });
+                        })
+                        .catch(function () { summary.textContent = 'Scan failed. Check Jellyfin server logs.'; })
+                        .finally(function () { btn.disabled = false; });
+                });
                 document.getElementById('btnUpdateYtDlp').addEventListener('click', function () {
                     var btn = this;
                     btn.disabled = true;
-                    btn.textContent = 'Downloading…';
+                    btn.textContent = 'Downloadingâ€¦';
                     ApiClient.ajax({
                         type: 'POST',
                         url: ApiClient.getUrl('LocalTrailers/admin/ytdlp/update'),
@@ -286,10 +314,11 @@
                         .catch(function () {
                             btn.disabled = false;
                             btn.textContent = 'Update yt-dlp';
-                            Dashboard.alert('Update failed — check the server log.');
+                            Dashboard.alert('Update failed â€” check the server log.');
                         });
                 });
             </script>
         </div>
     </body>
 </html>
+

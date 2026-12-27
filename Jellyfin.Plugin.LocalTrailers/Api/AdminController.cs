@@ -1,4 +1,4 @@
-using System.Threading;
+﻿using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.LocalTrailers.Services;
 using MediaBrowser.Common.Api;
@@ -14,10 +14,26 @@ namespace Jellyfin.Plugin.LocalTrailers.Api;
 public sealed class AdminController : ControllerBase
 {
     private readonly YtDlpManager _ytDlp;
+    private readonly TrailerInventory _inventory;
 
-    public AdminController(YtDlpManager ytDlp)
+    public AdminController(YtDlpManager ytDlp, TrailerInventory inventory)
     {
         _ytDlp = ytDlp;
+        _inventory = inventory;
+    }
+
+    [HttpGet("inventory")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public IActionResult Inventory()
+    {
+        var items = _inventory.Scan();
+        return Ok(new
+        {
+            Total = items.Count,
+            Existing = items.Count(x => x.HasTrailer),
+            Missing = items.Count(x => !x.HasTrailer),
+            Items = items.Where(x => !x.HasTrailer).ToArray()
+        });
     }
 
     [HttpPost("ytdlp/update")]
@@ -36,3 +52,4 @@ public sealed class AdminController : ControllerBase
         return Ok(version);
     }
 }
+
