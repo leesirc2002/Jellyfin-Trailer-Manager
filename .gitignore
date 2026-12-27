@@ -8,3 +8,6 @@ obj/
 dev/
 media/
 .task
+# Local development backups
+*.bak
+*.backup
