@@ -177,6 +177,7 @@
                             <button is="emby-button" type="button" id="btnScanTrailers" class="raised button-submit">Scan Movies</button>
                             <p id="trailerScanSummary" aria-live="polite">No scan performed.</p>
                             <ul id="trailerMissingList"></ul>
+                            <p id="candidateStatus" aria-live="polite"></p><ul id="candidateResults"></ul>
                         </div>
                         <!-- Actions -->
                         <div class="verticalSection">
@@ -280,6 +281,7 @@
                     btn.disabled = true;
                     summary.textContent = 'Scanning movie library...';
                     list.replaceChildren();
+                    document.getElementById('candidateResults').replaceChildren();
                     ApiClient.ajax({type: 'GET', url: ApiClient.getUrl('LocalTrailers/admin/inventory')})
                         .then(function (result) {
                             return typeof result.json === 'function' ? result.json() : result;
@@ -288,7 +290,35 @@
                             summary.textContent = data.Total + ' movies; ' + data.Existing + ' with trailers; ' + data.Missing + ' missing.';
                             data.Items.forEach(function (item) {
                                 var li = document.createElement('li');
-                                li.textContent = item.Name + (item.HasYoutubeUrl ? ' (YouTube URL available)' : ' (needs candidate review)');
+                                                                li.appendChild(document.createTextNode(item.Name + ' '));
+                                var search = document.createElement('button');
+                                search.type = 'button';
+                                search.textContent = 'Find candidates';
+                                search.addEventListener('click', function () {
+                                    var status = document.getElementById('candidateStatus');
+                                    var results = document.getElementById('candidateResults');
+                                    results.replaceChildren();
+                                    status.textContent = 'Searching for ' + item.Name + '...';
+                                    search.disabled = true;
+                                    ApiClient.ajax({type: 'GET', url: ApiClient.getUrl('LocalTrailers/admin/candidates/search', {moviePath: item.Path})})
+                                        .then(function (response) { return typeof response.json === 'function' ? response.json() : response; })
+                                        .then(function (candidates) {
+                                            status.textContent = candidates.length + ' candidates for ' + item.Name + ' (review only; no downloads).';
+                                            candidates.forEach(function (candidate) {
+                                                var row = document.createElement('li');
+                                                var link = document.createElement('a');
+                                                link.href = candidate.Url;
+                                                link.target = '_blank';
+                                                link.rel = 'noopener noreferrer';
+                                                link.textContent = candidate.Title + ' | ' + candidate.Channel + ' | score ' + candidate.Score;
+                                                row.appendChild(link);
+                                                results.appendChild(row);
+                                            });
+                                        })
+                                        .catch(function () { status.textContent = 'Search failed; verify yt-dlp is installed and check logs.'; })
+                                        .finally(function () { search.disabled = false; });
+                                });
+                                li.appendChild(search);
                                 list.appendChild(li);
                             });
                         })
@@ -321,4 +351,5 @@
         </div>
     </body>
 </html>
+
 

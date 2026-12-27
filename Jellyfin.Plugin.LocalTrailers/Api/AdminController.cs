@@ -15,13 +15,24 @@ public sealed class AdminController : ControllerBase
 {
     private readonly YtDlpManager _ytDlp;
     private readonly TrailerInventory _inventory;
+    private readonly TrailerCandidateService _candidates;
 
-    public AdminController(YtDlpManager ytDlp, TrailerInventory inventory)
+    public AdminController(YtDlpManager ytDlp, TrailerInventory inventory, TrailerCandidateService candidates)
     {
         _ytDlp = ytDlp;
         _inventory = inventory;
+        _candidates = candidates;
     }
 
+    [HttpGet("candidates/search")]
+    public async Task<IActionResult> SearchCandidates([FromQuery] string moviePath, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(moviePath)) return BadRequest("Missing moviePath");
+        try { return Ok(await _candidates.SearchAsync(moviePath, ct).ConfigureAwait(false)); }
+        catch (ArgumentException) { return BadRequest("Movie not found in missing-trailer inventory"); }
+        catch (OperationCanceledException) { return StatusCode(504, "Candidate search timed out"); }
+        catch (Exception) { return StatusCode(503, "Candidate search unavailable; check server logs and yt-dlp path"); }
+    }
     [HttpGet("inventory")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public IActionResult Inventory()
@@ -52,4 +63,5 @@ public sealed class AdminController : ControllerBase
         return Ok(version);
     }
 }
+
 
