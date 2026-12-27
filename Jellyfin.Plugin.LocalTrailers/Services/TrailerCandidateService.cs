@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.LocalTrailers.Services;
 
-public sealed record TrailerCandidate(string Id, string Title, string Channel, int? DurationSeconds, string Url, int Score);
+public sealed record TrailerCandidate(string Id, string Title, string Channel, int? DurationSeconds, string Url, int Score, bool Eligible, string Reason);
 
 public sealed class TrailerCandidateService
 {
@@ -71,15 +71,23 @@ public sealed class TrailerCandidateService
                 int? duration = null;
                 if (entry.TryGetProperty("duration", out var d) && d.ValueKind == JsonValueKind.Number && d.TryGetInt32(out var seconds))
                     duration = seconds;
+                                var expectedTokens = Words(title);
+                var candidateTokens = Words(videoTitle);
+                var overlap = expectedTokens.Count == 0 ? 0 : expectedTokens.Count(t => candidateTokens.Contains(t));
+                var titleMatch = expectedTokens.Count > 0 && overlap == expectedTokens.Count;
+                var yearConflict = !string.IsNullOrEmpty(year) && Regex.Matches(videoTitle, @"\b(?:19|20)\d{2}\b")
+                    .Select(m => m.Value).Any(y => y != year);
+                var eligible = titleMatch && !yearConflict;
+                var reason = !titleMatch ? "Title mismatch" : yearConflict ? "Conflicting year" : "Title matched; manual identity review required";
                 var score = 0;
                 if (videoTitle.Contains(title, StringComparison.OrdinalIgnoreCase)) score += 3;
                 if (videoTitle.Contains("trailer", StringComparison.OrdinalIgnoreCase)) score += 2;
                 if (!string.IsNullOrEmpty(year) && videoTitle.Contains(year, StringComparison.OrdinalIgnoreCase)) score++;
                 if (videoTitle.Contains("official", StringComparison.OrdinalIgnoreCase)) score++;
                 candidates.Add(new TrailerCandidate(id, videoTitle, channel, duration,
-                    "https://www.youtube.com/watch?v=" + id, score));
+                    "https://www.youtube.com/watch?v=" + id, score, eligible, reason));
             }
-            return candidates.OrderByDescending(x => x.Score).ThenBy(x => x.Title).ToList();
+            return candidates.OrderByDescending(x => x.Eligible).ThenByDescending(x => x.Score).ThenBy(x => x.Title).ToList();
         }
         catch (OperationCanceledException)
         {
@@ -89,7 +97,14 @@ public sealed class TrailerCandidateService
         }
     }
 
+    private static HashSet<string> Words(string value) =>
+        Regex.Matches(value.ToLowerInvariant(), @"[\p{L}\p{N}]+")
+            .Select(m => m.Value)
+            .Where(w => w.Length > 1 && w is not "the" and not "a" and not "an")
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
     private static string ReadString(JsonElement e, string key) =>
         e.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString() ?? string.Empty : string.Empty;
 }
+

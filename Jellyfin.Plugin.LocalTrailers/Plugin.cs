@@ -73,10 +73,12 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         services.AddSingleton<TrailerDownloader>();
         services.AddSingleton<TrailerInventory>();
         services.AddSingleton<TrailerCandidateService>();
+        services.AddSingleton<TrailerApprovalStore>();
         services.AddSingleton<DownloadTrailersTask>();
         // Disabled for read-only inventory testing.
     }
 }
+
 
 
 

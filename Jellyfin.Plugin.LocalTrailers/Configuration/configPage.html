@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
     <head>
         <title>Local Trailers</title>
@@ -300,22 +300,61 @@
                                     results.replaceChildren();
                                     status.textContent = 'Searching for ' + item.Name + '...';
                                     search.disabled = true;
-                                    ApiClient.ajax({type: 'GET', url: ApiClient.getUrl('LocalTrailers/admin/candidates/search', {moviePath: item.Path})})
-                                        .then(function (response) { return typeof response.json === 'function' ? response.json() : response; })
-                                        .then(function (candidates) {
-                                            status.textContent = candidates.length + ' candidates for ' + item.Name + ' (review only; no downloads).';
-                                            candidates.forEach(function (candidate) {
-                                                var row = document.createElement('li');
-                                                var link = document.createElement('a');
-                                                link.href = candidate.Url;
-                                                link.target = '_blank';
-                                                link.rel = 'noopener noreferrer';
-                                                link.textContent = candidate.Title + ' | ' + candidate.Channel + ' | score ' + candidate.Score;
-                                                row.appendChild(link);
-                                                results.appendChild(row);
-                                            });
-                                        })
-                                        .catch(function () { status.textContent = 'Search failed; verify yt-dlp is installed and check logs.'; })
+                                    function readJson(response) {
+                                        return response && typeof response.json === 'function' ? response.json() : response;
+                                    }
+                                    function refreshApprovalState(candidates, approvals) {
+                                        var selected = (approvals || []).find(function (entry) {
+                                            return entry.MoviePath && entry.MoviePath.toLowerCase() === item.Path.toLowerCase();
+                                        });
+                                        results.replaceChildren();
+                                        candidates.forEach(function (candidate) {
+                                            var row = document.createElement('li');
+                                            var link = document.createElement('a');
+                                            link.href = candidate.Url;
+                                            link.target = '_blank';
+                                            link.rel = 'noopener noreferrer';
+                                            link.textContent = candidate.Title + ' | ' + candidate.Channel + ' | ' + candidate.Reason;
+                                            row.appendChild(link);
+                                            if (candidate.Eligible) {
+                                                var button = document.createElement('button');
+                                                button.type = 'button';
+                                                var isSelected = selected && selected.VideoId === candidate.Id;
+                                                button.textContent = isSelected ? 'Approved (saved)' : (selected ? 'Replace approval' : 'Approve (save only)');
+                                                button.disabled = !!isSelected;
+                                                button.addEventListener('click', function () {
+                                                    if (selected && !window.confirm('Replace the existing saved approval for this movie? No download will start.')) return;
+                                                    button.disabled = true;
+                                                    ApiClient.ajax({
+                                                        type: 'POST',
+                                                        url: ApiClient.getUrl('LocalTrailers/admin/approval/save'),
+                                                        contentType: 'application/json',
+                                                        data: JSON.stringify({moviePath: item.Path, videoId: candidate.Id})
+                                                    }).then(function () {
+                                                        status.textContent = 'Approval saved. No download started.';
+                                                        return ApiClient.ajax({type: 'GET', url: ApiClient.getUrl('LocalTrailers/admin/approval/list')});
+                                                    }).then(readJson).then(function (updated) {
+                                                        refreshApprovalState(candidates, updated);
+                                                    }).catch(function () {
+                                                        status.textContent = 'Could not confirm saved approval. Refresh and check server logs.';
+                                                        button.disabled = false;
+                                                    });
+                                                });
+                                                row.appendChild(document.createTextNode(' '));
+                                                row.appendChild(button);
+                                            }
+                                            results.appendChild(row);
+                                        });
+                                    }
+                                    Promise.all([
+                                        ApiClient.ajax({type: 'GET', url: ApiClient.getUrl('LocalTrailers/admin/candidates/search', {moviePath: item.Path})}).then(readJson),
+                                        ApiClient.ajax({type: 'GET', url: ApiClient.getUrl('LocalTrailers/admin/approval/list')}).then(readJson)
+                                    ]).then(function (responses) {
+                                        var candidates = responses[0];
+                                        var approvals = responses[1];
+                                        status.textContent = candidates.length + ' candidates for ' + item.Name + ' (review only; no downloads).';
+                                        refreshApprovalState(candidates, approvals);
+                                    })                                        .catch(function () { status.textContent = 'Search failed; verify yt-dlp is installed and check logs.'; })
                                         .finally(function () { search.disabled = false; });
                                 });
                                 li.appendChild(search);
@@ -351,5 +390,6 @@
         </div>
     </body>
 </html>
+
 
 
