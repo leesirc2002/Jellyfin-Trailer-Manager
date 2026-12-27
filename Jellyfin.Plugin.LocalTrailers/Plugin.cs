@@ -73,7 +73,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         services.AddSingleton<TrailerDownloader>();
         services.AddSingleton<TrailerInventory>();
         services.AddSingleton<DownloadTrailersTask>();
-        services.AddHostedService<YtDlpBootstrapService>();
+        // Disabled for read-only inventory testing.
     }
 }
+
 
